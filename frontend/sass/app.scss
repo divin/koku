@@ -148,15 +148,29 @@ h1 {
   font-weight: bold;
 }
 
-// Top navigation.
-.top-nav {
-  margin: -0.5rem 0 1rem;
+// Top navigation: title on the left, link to the other page on the right.
+.page-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
 
-  a {
-    color: $accent;
+  h1 {
+    margin: 0;
+  }
+
+  .nav-link {
+    color: $muted;
     text-decoration: none;
+    font-size: 0.95rem;
+    border: 1px solid #2f3849;
+    border-radius: 0.5rem;
+    padding: 0.3rem 0.8rem;
 
-    &:hover { text-decoration: underline; }
+    &:hover {
+      color: $fg;
+      border-color: $accent;
+    }
   }
 }
 
@@ -196,9 +210,7 @@ h2 {
   justify-content: flex-start;
   width: 100%;
   height: calc(100% - 1.5rem);
-  background: $card-bg;
-  border-radius: 0.4rem 0.4rem 0 0;
-  overflow: hidden;
+  // No background on purpose: empty days show nothing but their label.
 }
 
 .bar-segment {
