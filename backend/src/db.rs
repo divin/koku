@@ -268,17 +268,16 @@ pub fn stop_activity(conn: &Connection, activity_id: i64, now: i64) -> Result<bo
     Ok(true)
 }
 
-/// One day of the heatmap: total tracked seconds across all activities.
+/// One activity for the legend: color-keyed by list position.
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
-pub struct DailyStat {
-    /// Local date as ISO, e.g. "2026-11-30".
-    pub date: String,
-    pub total_seconds: i64,
+pub struct ActivityLabel {
+    pub id: i64,
+    pub name: String,
 }
 
-/// Per-activity seconds for one recent day (bar chart segments).
+/// One day: per-activity tracked seconds. The client filters and totals.
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
-pub struct ActivityDayStat {
+pub struct DayStat {
     /// Local date as ISO, e.g. "2026-11-30".
     pub date: String,
     /// `(activity_id, seconds)` sorted by activity id.
@@ -288,8 +287,8 @@ pub struct ActivityDayStat {
 /// The payload of `GET /api/stats`.
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct StatsView {
-    pub days: Vec<DailyStat>,
-    pub recent_days: Vec<ActivityDayStat>,
+    pub activities: Vec<ActivityLabel>,
+    pub days: Vec<DayStat>,
 }
 
 /// Day-level statistics for the last `day_count` local days.
@@ -300,7 +299,6 @@ pub fn stats(
     conn: &Connection,
     now: i64,
     day_starts: &[(chrono::NaiveDate, i64)],
-    recent_day_count: i64,
 ) -> Result<StatsView> {
     let day_count = day_starts.len() as i64;
     let heat_start = day_starts[0].1;
@@ -324,14 +322,11 @@ pub fn stats(
         },
     )?;
 
-    let mut day_totals: Vec<i64> = vec![0; day_count as usize];
-    let recent_count = recent_day_count as usize;
-    let recent_offset = day_count as usize - recent_count;
-    let mut recent_days: Vec<Vec<(i64, i64)>> = vec![vec![]; recent_count];
+    let mut day_totals: Vec<Vec<(i64, i64)>> = vec![vec![]; day_count as usize];
 
     for entry in entries {
         let (started_at, ended_at, activity_id) = entry?;
-        for (index, &(date, day_start)) in day_starts.iter().enumerate() {
+        for (index, &(_, day_start)) in day_starts.iter().enumerate() {
             let day_end = day_starts
                 .get(index + 1)
                 .map(|&(_, next_start)| next_start)
@@ -340,37 +335,38 @@ pub fn stats(
             let overlap_end = ended_at.min(day_end);
             if overlap_end > overlap_start {
                 let seconds = overlap_end - overlap_start;
-                day_totals[index] += seconds;
-                if index >= recent_offset {
-                    let per_day = &mut recent_days[index - recent_offset];
-                    // Kept small and sorted on insert: one entry per activity.
-                    match per_day.iter_mut().find(|pair| pair.0 == activity_id) {
-                        Some(pair) => pair.1 += seconds,
-                        None => per_day.push((activity_id, seconds)),
-                    }
+                let per_day = &mut day_totals[index];
+                // One entry per activity per day.
+                match per_day.iter_mut().find(|pair| pair.0 == activity_id) {
+                    Some(pair) => pair.1 += seconds,
+                    None => per_day.push((activity_id, seconds)),
                 }
             }
-            let _ = date;
         }
     }
 
-    for day in &mut recent_days {
+    let mut activities = Vec::new();
+    let mut label_statement = conn.prepare("SELECT id, name FROM activities ORDER BY id")?;
+    let labels = label_statement.query_map([], |row| {
+        Ok(ActivityLabel {
+            id: row.get(0)?,
+            name: row.get(1)?,
+        })
+    })?;
+    for label in labels {
+        activities.push(label?);
+    }
+
+    for day in &mut day_totals {
         day.sort();
     }
 
     Ok(StatsView {
+        activities,
         days: day_starts
             .iter()
             .zip(day_totals)
-            .map(|((date, _), seconds)| DailyStat {
-                date: date.format("%Y-%m-%d").to_string(),
-                total_seconds: seconds,
-            })
-            .collect(),
-        recent_days: day_starts[recent_offset..]
-            .iter()
-            .zip(recent_days)
-            .map(|((date, _), per_activity)| ActivityDayStat {
+            .map(|((date, _), per_activity)| DayStat {
                 date: date.format("%Y-%m-%d").to_string(),
                 per_activity,
             })
@@ -560,19 +556,20 @@ mod tests {
         start_activity(&mut conn, b.id, 10_500).unwrap();
         pause_activity(&conn, b.id, 11_100).unwrap();
 
-        let view = stats(&conn, 12_000, &three_days(), 2).unwrap();
-        assert_eq!(view.days[0].total_seconds, 800, "300 + 500");
-        assert_eq!(view.days[1].total_seconds, 300, "200 + 100");
-        assert_eq!(view.days[2].total_seconds, 0);
+        let view = stats(&conn, 12_000, &three_days()).unwrap();
+        assert_eq!(view.days[0].per_activity, vec![(a.id, 300), (b.id, 500)]);
+        assert_eq!(view.days[1].per_activity, vec![(a.id, 200), (b.id, 100)]);
+        assert!(view.days[2].per_activity.is_empty());
         assert_eq!(view.days[0].date, "2030-01-01");
 
-        // Recent days: only the last two, per-activity breakdown.
-        let recent = &view.recent_days;
-        assert_eq!(recent.len(), 2);
-        assert_eq!(recent[0].date, "2030-01-02");
-        assert_eq!(recent[0].per_activity, vec![(a.id, 200), (b.id, 100)]);
-        assert_eq!(recent[1].date, "2030-01-03");
-        assert!(recent[1].per_activity.is_empty());
+        // Labels for the legend, in id order.
+        assert_eq!(
+            view.activities,
+            vec![
+                ActivityLabel { id: a.id, name: "A".into() },
+                ActivityLabel { id: b.id, name: "B".into() },
+            ]
+        );
     }
 
     #[test]
@@ -580,10 +577,9 @@ mod tests {
         let mut conn = memory_db();
         let a = create_activity(&conn, "A", 100).unwrap();
         start_activity(&mut conn, a.id, 11_500).unwrap(); // still running
-        let view = stats(&conn, 11_900, &three_days(), 2).unwrap();
-        assert_eq!(view.days[1].total_seconds, 400);
-        assert_eq!(view.days[2].total_seconds, 0, "capped at now");
-        assert_eq!(view.recent_days[0].per_activity, vec![(a.id, 400)]);
+        let view = stats(&conn, 11_900, &three_days()).unwrap();
+        assert_eq!(view.days[1].per_activity, vec![(a.id, 400)]);
+        assert!(view.days[2].per_activity.is_empty(), "capped at now");
     }
 
     #[test]
@@ -592,8 +588,11 @@ mod tests {
         let a = create_activity(&conn, "A", 100).unwrap();
         start_activity(&mut conn, a.id, 500).unwrap();
         pause_activity(&conn, a.id, 900).unwrap(); // before day 1
-        let view = stats(&conn, 12_000, &three_days(), 2).unwrap();
-        assert!(view.days.iter().all(|day| day.total_seconds == 0));
+        let view = stats(&conn, 12_000, &three_days()).unwrap();
+        assert!(view
+            .days
+            .iter()
+            .all(|day| day.per_activity.is_empty()));
     }
 
     #[test]

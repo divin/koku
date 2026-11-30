@@ -1,14 +1,23 @@
 // Koku stats page: a bar chart for the last 7 days and a tana-style
 // GitHub-grid heatmap for the last 364 days. All data comes from
 // GET /api/stats; rendering is plain DOM building.
+//
+// A legend of activity chips doubles as a filter: clicking a chip toggles
+// that activity in both charts.
 "use strict";
 
 const barsElement = document.querySelector("#bars");
 const barsSummary = document.querySelector("#bars-summary");
 const heatmapElement = document.querySelector("#heatmap");
 const heatmapSummary = document.querySelector("#heatmap-summary");
+const legendElement = document.querySelector("#legend");
 const loadingElement = document.querySelector("#loading");
 const errorElement = document.querySelector("#error");
+
+let statsData = null;
+// Activity ids currently visible in the charts. Filled with every id on
+// load; emptying it shows no data at all.
+const selected = new Set();
 
 /** Calls the API and throws a readable error on failure. */
 async function api(path) {
@@ -52,6 +61,28 @@ function element(tag, className, text) {
   return node;
 }
 
+/** Stable palette class for an activity, by its position in the API list. */
+function paletteClass(activityId) {
+  const index = statsData.activities.findIndex(
+    (activity) => activity.id === activityId
+  );
+  return `palette-${(index < 0 ? 0 : index) % 6}`;
+}
+
+function activityName(activityId) {
+  const found = statsData.activities.find(
+    (activity) => activity.id === activityId
+  );
+  return found ? found.name : `#${activityId}`;
+}
+
+/** Seconds on `day` for the selected activities. */
+function selectedSeconds(day) {
+  return day.per_activity
+    .filter(([id]) => selected.has(id))
+    .reduce((sum, [, seconds]) => sum + seconds, 0);
+}
+
 /** Formats an ISO date ("2026-11-30") like "Sun 30 Nov". */
 function formatDate(isoDate) {
   const date = new Date(`${isoDate}T00:00:00`);
@@ -61,51 +92,73 @@ function formatDate(isoDate) {
   return `${weekday} ${day} ${month}`;
 }
 
-/**
- * Bar chart: one column per day, height proportional to the busiest day.
- * Segments are colored per activity (stable across columns).
- */
-function renderBars(recentDays) {
-  // Stable palette index per activity id, in order of first appearance.
-  const paletteIndex = new Map();
-  for (const day of recentDays) {
-    for (const [activityId] of day.per_activity) {
-      if (!paletteIndex.has(activityId)) {
-        paletteIndex.set(activityId, paletteIndex.size % 6);
-      }
+/** Legend chips: one per activity, click to show/hide it in both charts. */
+function renderLegend() {
+  legendElement.replaceChildren();
+  for (const activity of statsData.activities) {
+    const chip = element("button", "chip");
+    if (!selected.has(activity.id)) {
+      chip.classList.add("off");
     }
+    const swatch = element("span", `chip-swatch ${paletteClass(activity.id)}`);
+    chip.append(swatch, element("span", "chip-name", activity.name));
+    chip.title = selected.has(activity.id)
+      ? "Hide in charts"
+      : "Show in charts";
+    chip.addEventListener("click", () => {
+      if (selected.has(activity.id)) {
+        selected.delete(activity.id);
+      } else {
+        selected.add(activity.id);
+      }
+      renderLegend();
+      renderBars();
+      renderHeatmap();
+    });
+    legendElement.append(chip);
   }
-  const busiest = Math.max(1, ...recentDays.map((day) =>
-    day.per_activity.reduce((sum, [, seconds]) => sum + seconds, 0)
-  ));
+}
+
+/** Bar chart: one column per day, stacked segments per visible activity. */
+function renderBars() {
+  const days = statsData.days.slice(-7);
+  const busiest = Math.max(1, ...days.map(selectedSeconds));
   barsElement.replaceChildren();
-  for (const day of recentDays) {
+  let visibleTotal = 0;
+  for (const day of days) {
+    const visible = day.per_activity.filter(([id]) => selected.has(id));
+    const dayTotal = visible.reduce((sum, [, seconds]) => sum + seconds, 0);
+    visibleTotal += dayTotal;
+
     const column = element("div", "bar-column");
     const stack = element("div", "bar-stack");
-    for (const [activityId, seconds] of day.per_activity) {
-      const segment = element("div", `bar-segment palette-${paletteIndex.get(activityId)}`);
+    for (const [activityId, seconds] of visible) {
+      const segment = element(
+        "div",
+        `bar-segment ${paletteClass(activityId)}`
+      );
       segment.style.height = `${(seconds / busiest) * 100}%`;
       stack.append(segment);
     }
-    stack.title = day.per_activity.length
+    stack.title = visible.length
       ? `${formatDate(day.date)}: ` +
-        day.per_activity.map(([id, s]) => `#${id} ${formatDuration(s)}`).join(", ")
+        visible
+          .map(([id, s]) => `${activityName(id)} ${formatDuration(s)}`)
+          .join(", ")
       : `${formatDate(day.date)}: nothing tracked`;
     column.append(stack, element("span", "bar-label", day.date.slice(8)));
     barsElement.append(column);
   }
-  const weekTotal = recentDays.reduce(
-    (sum, day) => sum + day.per_activity.reduce((s, [, seconds]) => s + seconds, 0),
-    0
-  );
-  barsSummary.textContent = `${formatDuration(weekTotal)} tracked in the last 7 days`;
+  barsSummary.textContent = `${formatDuration(visibleTotal)} tracked in the last 7 days`;
 }
 
 /**
  * Heatmap: 7 rows (Mon..Sun) × week columns, like a GitHub contribution
- * grid, with month labels on top. Same table structure as tana's.
+ * grid, with month labels on top. Children of the existing classed table —
+ * never a nested table, or the columns lose their fixed layout.
  */
-function renderHeatmap(days) {
+function renderHeatmap() {
+  const days = statsData.days;
   const firstDate = new Date(`${days[0].date}T00:00:00`);
   const firstRow = (firstDate.getUTCDay() + 6) % 7; // Monday-based rows
   const weekCount = Math.ceil((firstRow + days.length) / 7);
@@ -124,7 +177,6 @@ function renderHeatmap(days) {
     cells[position % 7][Math.floor(position / 7)] = days[index];
   }
 
-  const table = element("table");
   const tableHead = element("thead");
   const monthRow = element("tr");
   monthRow.append(element("th", "activity-day-label"));
@@ -143,10 +195,11 @@ function renderHeatmap(days) {
       if (day === null) {
         cell.setAttribute("aria-hidden", "true");
       } else {
-        const cellLevel = level(day.total_seconds);
+        const seconds = selectedSeconds(day);
+        const cellLevel = level(seconds);
         cell.className = `activity-cell activity-level-${cellLevel}`;
-        const label = day.total_seconds > 0
-          ? `${formatDate(day.date)}: ${formatDuration(day.total_seconds)}`
+        const label = seconds > 0
+          ? `${formatDate(day.date)}: ${formatDuration(seconds)}`
           : formatDate(day.date);
         cell.title = label;
         cell.setAttribute("aria-label", label);
@@ -155,20 +208,28 @@ function renderHeatmap(days) {
     }
     tableBody.append(row);
   }
-  table.append(tableHead, tableBody);
-  heatmapElement.replaceChildren(table);
+  heatmapElement.replaceChildren(tableHead, tableBody);
 
-  const total = days.reduce((sum, day) => sum + day.total_seconds, 0);
-  const activeDays = days.filter((day) => day.total_seconds > 0).length;
+  const total = days.reduce((sum, day) => sum + selectedSeconds(day), 0);
+  const activeDays = days.filter((day) => selectedSeconds(day) > 0).length;
   heatmapSummary.textContent =
     `${formatDuration(total)} across ${activeDays} of ${days.length} days`;
 }
 
 api("/api/stats")
-  .then((stats) => {
+  .then((data) => {
+    statsData = data;
+    for (const activity of data.activities) {
+      selected.add(activity.id);
+    }
     loadingElement.hidden = true;
-    renderBars(stats.recent_days);
-    renderHeatmap(stats.days);
+    if (data.activities.length === 0) {
+      errorElement.textContent = "No activities yet — add one on the dashboard.";
+      errorElement.hidden = false;
+    }
+    renderLegend();
+    renderBars();
+    renderHeatmap();
   })
   .catch((error) => {
     loadingElement.hidden = true;

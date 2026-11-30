@@ -186,6 +186,47 @@ h2 {
   font-size: 0.9rem;
 }
 
+// Activity filter chips (they drive the bar chart AND the heatmap).
+.legend-activities {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0 0 1.5rem;
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    border: 1px solid #2f3849;
+    border-radius: 2rem;
+    background: $card-bg;
+    color: $fg;
+    padding: 0.25rem 0.75rem 0.25rem 0.5rem;
+    cursor: pointer;
+    font-size: 0.85rem;
+
+    &.off {
+      color: $muted;
+      opacity: 0.6;
+
+      .chip-swatch { opacity: 0.3; }
+    }
+
+    .chip-swatch {
+      width: 0.8rem;
+      height: 0.8rem;
+      border-radius: 0.2rem;
+
+      &.palette-0 { background: $accent; }
+      &.palette-1 { background: $success; }
+      &.palette-2 { background: #e0af68; }
+      &.palette-3 { background: #bb9af7; }
+      &.palette-4 { background: #7dcfff; }
+      &.palette-5 { background: #ff9e64; }
+    }
+  }
+}
+
 // 7-day bar chart.
 .bars {
   display: flex;

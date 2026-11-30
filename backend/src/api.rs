@@ -225,9 +225,10 @@ async fn current_view(state: &AppState, activity_id: i64) -> Result<Json<Activit
 
 async fn get_stats(State(state): State<AppState>) -> Result<Json<db::StatsView>, ApiError> {
     let now = (state.now)();
-    // Heatmap: 364 days. Bar chart: the last 7 of those days.
+    // Heatmap covers the last 364 local days; the client takes the last
+    // 7 of those for the bar chart.
     let day_starts = db::local_day_starts(now, 364);
-    with_db(&state, |conn| db::stats(conn, now, &day_starts, 7)).map(Json)
+    with_db(&state, |conn| db::stats(conn, now, &day_starts)).map(Json)
 }
 
 /// Builds the full application router: the JSON API plus the static Zola
