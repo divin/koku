@@ -24,7 +24,9 @@ FROM debian:bookworm-slim
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
-    && useradd --system --uid 10001 koku
+    && useradd --system --uid 10001 koku \
+    && mkdir -p /data \
+    && chown koku:koku /data
 WORKDIR /app
 COPY --from=backend /build/backend/target/release/koku /app/koku
 COPY --from=frontend /build/frontend/public /app/public
