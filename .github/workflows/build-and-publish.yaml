@@ -48,9 +48,10 @@ jobs:
           zola --version
 
       - name: Format and lint
+        working-directory: backend
         run: |
-          cd backend && cargo fmt --check
-          cd backend && cargo clippy --all-targets -- -D warnings
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
 
       - name: Build frontend
         run: zola --root frontend build
@@ -59,7 +60,8 @@ jobs:
         run: node --check frontend/static/js/app.js
 
       - name: Run tests
-        run: cd backend && cargo test
+        working-directory: backend
+        run: cargo test
 
   publish:
     needs: test
