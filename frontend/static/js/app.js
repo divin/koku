@@ -29,7 +29,7 @@ async function api(path, options = {}) {
   return response.status === 204 ? null : response.json();
 }
 
-/** Formats a duration as e.g. "2h 05m" or "45m". */
+/** Formats a duration as e.g. "2h 05m" or "45m" (no seconds). */
 function formatDuration(totalSeconds) {
   const seconds = Math.max(0, Math.floor(totalSeconds));
   const hours = Math.floor(seconds / 3600);
@@ -38,6 +38,18 @@ function formatDuration(totalSeconds) {
     return `${hours}h ${String(minutes).padStart(2, "0")}m`;
   }
   return `${minutes}m`;
+}
+
+/** Formats a duration as a ticking clock, e.g. "4:12" or "1:04:12". */
+function formatLive(totalSeconds) {
+  const seconds = Math.max(0, Math.floor(totalSeconds));
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const rest = String(seconds % 60).padStart(2, "0");
+  if (hours > 0) {
+    return `${hours}:${String(minutes).padStart(2, "0")}:${rest}`;
+  }
+  return `${minutes}:${rest}`;
 }
 
 /** Seconds elapsed for the currently running session. */
@@ -87,10 +99,12 @@ function buildCard(activity) {
   const live = document.createElement("p");
   live.className = "elapsed";
   if (activity.running_since) {
-    live.textContent = formatDuration(elapsedSeconds(activity));
+    live.textContent = formatLive(elapsedSeconds(activity));
   }
   card.append(live);
 
+  const actions = document.createElement("div");
+  actions.className = "actions";
   const playPauseButton = document.createElement("button");
   playPauseButton.className = activity.running_since ? "pause" : "play";
   playPauseButton.textContent = activity.running_since ? "⏸ Pause" : "▶ Play";
@@ -98,7 +112,6 @@ function buildCard(activity) {
     const action = activity.running_since ? "pause" : "start";
     await withServer(`/api/activities/${activity.id}/${action}`, { method: "POST" });
   });
-  card.append(playPauseButton);
 
   const stopButton = document.createElement("button");
   stopButton.className = "stop";
@@ -107,8 +120,11 @@ function buildCard(activity) {
   stopButton.addEventListener("click", async () => {
     await withServer(`/api/activities/${activity.id}/pause`, { method: "POST" });
   });
-  card.append(stopButton);
+  actions.append(playPauseButton, stopButton);
+  card.append(actions);
 
+  const meta = document.createElement("div");
+  meta.className = "meta";
   const renameButton = document.createElement("button");
   renameButton.className = "rename";
   renameButton.textContent = "✏ Rename";
@@ -121,7 +137,8 @@ function buildCard(activity) {
       });
     }
   });
-  card.append(renameButton);
+
+  const deleteButton = document.createElement("button");
 
   const deleteButton = document.createElement("button");
   deleteButton.className = "delete";
@@ -131,7 +148,8 @@ function buildCard(activity) {
       await withServer(`/api/activities/${activity.id}`, { method: "DELETE" });
     }
   });
-  card.append(deleteButton);
+  meta.append(renameButton, deleteButton);
+  card.append(meta);
 
   return card;
 }
@@ -152,7 +170,7 @@ setInterval(() => {
   for (let i = 0; i < activities.length; i++) {
     const live = cardsElement.children[i]?.querySelector(".elapsed");
     if (live && activities[i].running_since) {
-      live.textContent = formatDuration(elapsedSeconds(activities[i]));
+      live.textContent = formatLive(elapsedSeconds(activities[i]));
     }
   }
 }, 1000);
