@@ -2,4 +2,6 @@
 /frontend/public
 /koku-data
 /koku.sqlite3
+**/koku.sqlite3
+**/*.sqlite3
 .env
