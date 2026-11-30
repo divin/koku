@@ -4,14 +4,32 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Stats — {{ config.title }}</title>
+  <script>
+    // Pre-paint theme restore: apply the stored kohaku theme before the
+    // stylesheet renders so a reload never flashes the default.
+    try {
+      const stored = localStorage.getItem("kohaku-theme");
+      if (stored) document.documentElement.dataset.theme = stored;
+    } catch {}
+  </script>
   <link rel="stylesheet" href="{{ get_url(path='app.css') }}">
+  <script defer src="{{ get_url(path='js/theme-switch.js') }}"></script>
   <script defer src="{{ get_url(path='js/stats.js') }}"></script>
 </head>
 <body>
   <main>
     <header class="page-header">
       <h1>Koku <span class="subtitle">stats</span></h1>
-      <a class="nav-link" href="/">Dashboard</a>
+      <div class="header-actions">
+        <label class="theme-field">
+          <select data-set-theme aria-label="Theme">
+            <option value="paper">Paper</option>
+            <option value="dusk">Dusk</option>
+            <option value="coal">Coal</option>
+          </select>
+        </label>
+        <a class="nav-link" href="/">Dashboard</a>
+      </div>
     </header>
 
     <p id="error" class="error" hidden></p>

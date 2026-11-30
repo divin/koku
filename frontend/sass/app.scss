@@ -157,7 +157,8 @@ h1 {
   font-weight: bold;
 }
 
-// Top navigation: title on the left, link to the other page on the right.
+// Top navigation: title on the left, theme switcher + link to the other
+// page on the right.
 .page-header {
   display: flex;
   align-items: baseline;
@@ -166,6 +167,12 @@ h1 {
 
   h1 {
     margin: 0;
+  }
+
+  .header-actions {
+    display: flex;
+    align-items: baseline;
+    gap: 0.75rem;
   }
 
   .nav-link {
@@ -180,6 +187,17 @@ h1 {
       color: $fg;
       border-color: $accent;
     }
+  }
+
+  // Theme switcher (kohaku theme-switch.js).
+  .theme-field select {
+    font: inherit;
+    font-size: 0.9rem;
+    padding: 0.3rem 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    background: $card-bg;
+    color: $fg;
   }
 }
 
