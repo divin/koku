@@ -1,0 +1,115 @@
+// Koku dashboard styles.
+
+$card-bg: #1d2330;
+$accent: #7aa2f7;
+$danger: #f7768e;
+$success: #9ece6a;
+$fg: #e0e6f0;
+$muted: #8892a8;
+$running-glow: 0 0 12px rgba(122, 162, 247, 0.6);
+
+body {
+  background: #12151d;
+  color: $fg;
+  font-family: system-ui, sans-serif;
+  margin: 0;
+}
+
+main {
+  max-width: 60rem;
+  margin: 0 auto;
+  padding: 2rem 1rem;
+}
+
+h1 {
+  font-size: 1.6rem;
+
+  .subtitle {
+    font-size: 1rem;
+    font-weight: normal;
+    color: $muted;
+  }
+}
+
+// New-activity form.
+#new-activity {
+  display: flex;
+  gap: 0.5rem;
+  margin: 1rem 0 2rem;
+
+  input {
+    flex: 1;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid #2f3849;
+    border-radius: 0.5rem;
+    background: $card-bg;
+    color: $fg;
+  }
+
+  button {
+    padding: 0.5rem 1.25rem;
+    border: none;
+    border-radius: 0.5rem;
+    background: $accent;
+    color: #12151d;
+    font-weight: bold;
+    cursor: pointer;
+  }
+}
+
+// Activity cards.
+#cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+  gap: 1rem;
+}
+
+.card {
+  background: $card-bg;
+  border-radius: 0.75rem;
+  padding: 1rem;
+
+  &.running {
+    box-shadow: $running-glow;
+  }
+
+  h2 {
+    margin: 0 0 0.25rem;
+    font-size: 1.15rem;
+    overflow-wrap: anywhere;
+  }
+
+  .totals {
+    margin: 0;
+    color: $muted;
+    font-size: 0.9rem;
+  }
+
+  .elapsed {
+    margin: 0.25rem 0 0.75rem;
+    font-size: 1.5rem;
+    font-variant-numeric: tabular-nums;
+    min-height: 1.8em;
+    color: $accent;
+  }
+
+  button {
+    border: none;
+    border-radius: 0.4rem;
+    padding: 0.4rem 0.7rem;
+    margin-right: 0.35rem;
+    cursor: pointer;
+    font-size: 0.85rem;
+
+    &.play { background: $success; color: #12151d; }
+    &.pause { background: #e0af68; color: #12151d; }
+    &.stop { background: $danger; color: #12151d; }
+    &.rename, &.delete { background: #2f3849; color: $fg; }
+    &:disabled { opacity: 0.4; cursor: default; }
+  }
+}
+
+.error {
+  color: $danger;
+  font-weight: bold;
+}

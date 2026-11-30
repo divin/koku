@@ -1,0 +1,5 @@
+/backend/target
+/frontend/public
+/koku-data
+/koku.sqlite3
+.env

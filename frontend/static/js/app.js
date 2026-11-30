@@ -1,0 +1,171 @@
+// Koku dashboard: fetches activities from the API, renders one card per
+// activity, and keeps a running card's elapsed time ticking locally.
+"use strict";
+
+const cardsElement = document.querySelector("#cards");
+const errorElement = document.querySelector("#error");
+const form = document.querySelector("#new-activity");
+const nameInput = document.querySelector("#new-activity-name");
+
+// The most recent activity data from the server. Elapsed time of a running
+// card is computed locally between refreshes.
+let activities = [];
+
+/** Calls the API and throws a readable error on failure. */
+async function api(path, options = {}) {
+  const response = await fetch(path, {
+    headers: { "Content-Type": "application/json" },
+    ...options,
+  });
+  if (!response.ok) {
+    let message = response.statusText;
+    try {
+      message = (await response.json()).error ?? message;
+    } catch {
+      // No JSON body; keep the status text.
+    }
+    throw new Error(message);
+  }
+  return response.status === 204 ? null : response.json();
+}
+
+/** Formats a duration as e.g. "2h 05m" or "45m". */
+function formatDuration(totalSeconds) {
+  const seconds = Math.max(0, Math.floor(totalSeconds));
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  if (hours > 0) {
+    return `${hours}h ${String(minutes).padStart(2, "0")}m`;
+  }
+  return `${minutes}m`;
+}
+
+/** Seconds elapsed for the currently running session. */
+function elapsedSeconds(activity) {
+  if (!activity.running_since) return 0;
+  return Date.now() / 1000 - activity.running_since;
+}
+
+function showServerError(error) {
+  errorElement.textContent = `koku is unreachable: ${error.message}`;
+  errorElement.hidden = false;
+}
+
+function clearServerError() {
+  errorElement.hidden = true;
+}
+
+/** Reloads everything from the server and re-renders all cards. */
+async function refresh() {
+  activities = await api("/api/activities");
+  render();
+}
+
+/** (Re)builds all cards. Cheap enough for a personal dashboard. */
+function render() {
+  cardsElement.replaceChildren();
+  for (const activity of activities) {
+    cardsElement.append(buildCard(activity));
+  }
+}
+
+function buildCard(activity) {
+  const card = document.createElement("article");
+  card.className = activity.running_since ? "card running" : "card";
+
+  const title = document.createElement("h2");
+  title.textContent = activity.name;
+  card.append(title);
+
+  const totals = document.createElement("p");
+  totals.className = "totals";
+  totals.textContent =
+    `${formatDuration(activity.total_seconds)} total · ` +
+    `${formatDuration(activity.today_seconds)} today`;
+  card.append(totals);
+
+  const live = document.createElement("p");
+  live.className = "elapsed";
+  if (activity.running_since) {
+    live.textContent = formatDuration(elapsedSeconds(activity));
+  }
+  card.append(live);
+
+  const playPauseButton = document.createElement("button");
+  playPauseButton.className = activity.running_since ? "pause" : "play";
+  playPauseButton.textContent = activity.running_since ? "⏸ Pause" : "▶ Play";
+  playPauseButton.addEventListener("click", async () => {
+    const action = activity.running_since ? "pause" : "start";
+    await withServer(`/api/activities/${activity.id}/${action}`, { method: "POST" });
+  });
+  card.append(playPauseButton);
+
+  const stopButton = document.createElement("button");
+  stopButton.className = "stop";
+  stopButton.textContent = "⏹ Stop";
+  stopButton.disabled = !activity.running_since;
+  stopButton.addEventListener("click", async () => {
+    await withServer(`/api/activities/${activity.id}/pause`, { method: "POST" });
+  });
+  card.append(stopButton);
+
+  const renameButton = document.createElement("button");
+  renameButton.className = "rename";
+  renameButton.textContent = "✏ Rename";
+  renameButton.addEventListener("click", async () => {
+    const newName = window.prompt("New name", activity.name);
+    if (newName && newName.trim()) {
+      await withServer(`/api/activities/${activity.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ name: newName }),
+      });
+    }
+  });
+  card.append(renameButton);
+
+  const deleteButton = document.createElement("button");
+  deleteButton.className = "delete";
+  deleteButton.textContent = "🗑 Delete";
+  deleteButton.addEventListener("click", async () => {
+    if (window.confirm(`Delete "${activity.name}" and all its tracked time?`)) {
+      await withServer(`/api/activities/${activity.id}`, { method: "DELETE" });
+    }
+  });
+  card.append(deleteButton);
+
+  return card;
+}
+
+/** Performs an action, then refreshes the dashboard. */
+async function withServer(path, options) {
+  clearServerError();
+  try {
+    await api(path, options);
+    await refresh();
+  } catch (error) {
+    showServerError(error);
+  }
+}
+
+/** Updates only the running cards' elapsed displays, once per second. */
+setInterval(() => {
+  for (let i = 0; i < activities.length; i++) {
+    const live = cardsElement.children[i]?.querySelector(".elapsed");
+    if (live && activities[i].running_since) {
+      live.textContent = formatDuration(elapsedSeconds(activities[i]));
+    }
+  }
+}, 1000);
+
+form.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const name = nameInput.value;
+  if (!name.trim()) return;
+  nameInput.value = "";
+  await withServer("/api/activities", {
+    method: "POST",
+    body: JSON.stringify({ name }),
+  });
+});
+
+refresh().catch(showServerError);

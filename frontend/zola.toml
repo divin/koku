@@ -1,0 +1,4 @@
+# Zola configuration for the koku dashboard.
+base_url = "/"
+title = "Koku"
+compile_sass = true

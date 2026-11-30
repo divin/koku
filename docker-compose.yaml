@@ -1,0 +1,12 @@
+services:
+  koku:
+    build: .
+    image: koku
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./koku-data:/data
+    environment:
+      # Day boundary for "today" totals and future stats.
+      - TZ=${TZ:-UTC}

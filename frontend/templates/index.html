@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ config.title }}</title>
+  <link rel="stylesheet" href="{{ get_url(path='app.css') }}">
+  <script defer src="{{ get_url(path='js/app.js') }}"></script>
+</head>
+<body>
+  <main>
+    <h1>Koku <span class="subtitle">study time tracker</span></h1>
+
+    <form id="new-activity" autocomplete="off">
+      <input id="new-activity-name" type="text" placeholder="Japanese Study"
+             maxlength="80" required aria-label="New activity name">
+      <button type="submit">Add</button>
+    </form>
+
+    <section id="cards" aria-label="Activity cards"></section>
+
+    <p id="error" class="error" hidden></p>
+  </main>
+</body>
+</html>
