@@ -276,6 +276,95 @@ async fn starting_a_second_activity_pauses_the_first() {
 }
 
 #[tokio::test]
+async fn pausing_then_resuming_keeps_the_frozen_time() {
+    let clock = FakeClock::at(1_000);
+    let router = test_app(clock.clone());
+    let created = create_activity(&router, "A").await;
+    let id = created["id"].as_i64().unwrap();
+
+    // Run 2_000→2_500, pause (frozen at 500), resume, run again.
+    clock.seconds.store(2_000, Ordering::SeqCst);
+    request(
+        &router,
+        Method::POST,
+        &format!("/api/activities/{id}/start"),
+        None,
+    )
+    .await;
+    clock.seconds.store(2_500, Ordering::SeqCst);
+    let (_, paused) = request(
+        &router,
+        Method::POST,
+        &format!("/api/activities/{id}/pause"),
+        None,
+    )
+    .await;
+    assert_eq!(paused["paused_seconds"], 500);
+    assert_eq!(paused["running_since"], Value::Null);
+
+    clock.seconds.store(3_000, Ordering::SeqCst);
+    request(
+        &router,
+        Method::POST,
+        &format!("/api/activities/{id}/start"),
+        None,
+    )
+    .await;
+    let (_, running) = request(&router, Method::GET, "/api/activities", None).await;
+    assert_eq!(running[0]["paused_seconds"], 500, "bank kept while running");
+    assert_eq!(running[0]["running_since"], 3_000);
+    assert_eq!(
+        running[0]["total_seconds"], 500,
+        "bank counts, live part extra"
+    );
+
+    clock.seconds.store(3_400, Ordering::SeqCst);
+    let (_, paused_again) = request(
+        &router,
+        Method::POST,
+        &format!("/api/activities/{id}/pause"),
+        None,
+    )
+    .await;
+    assert_eq!(paused_again["paused_seconds"], 900, "500 + 400");
+}
+
+#[tokio::test]
+async fn stopping_clears_the_frozen_time() {
+    let clock = FakeClock::at(1_000);
+    let router = test_app(clock.clone());
+    let created = create_activity(&router, "A").await;
+    let id = created["id"].as_i64().unwrap();
+
+    clock.seconds.store(2_000, Ordering::SeqCst);
+    request(
+        &router,
+        Method::POST,
+        &format!("/api/activities/{id}/start"),
+        None,
+    )
+    .await;
+    clock.seconds.store(2_500, Ordering::SeqCst);
+    request(
+        &router,
+        Method::POST,
+        &format!("/api/activities/{id}/pause"),
+        None,
+    )
+    .await;
+    clock.seconds.store(3_000, Ordering::SeqCst);
+    let (_, stopped) = request(
+        &router,
+        Method::POST,
+        &format!("/api/activities/{id}/stop"),
+        None,
+    )
+    .await;
+    assert_eq!(stopped["paused_seconds"], 0);
+    assert_eq!(stopped["total_seconds"], 500, "closed segments remain");
+}
+
+#[tokio::test]
 async fn pausing_without_a_running_session_returns_404() {
     let router = test_app(FakeClock::at(1_000));
     let created = create_activity(&router, "A").await;

@@ -25,7 +25,8 @@ time_entries (id, activity_id, started_at, ended_at)
 | PATCH | `/api/activities/{id}` | rename |
 | DELETE | `/api/activities/{id}` | delete (cascades to entries) |
 | POST | `/api/activities/{id}/start` | play (pauses any other running timer) |
-| POST | `/api/activities/{id}/pause` | pause **or** stop — the DB operation is the same |
+| POST | `/api/activities/{id}/pause` | pause — closes the segment, banks the time |
+| POST | `/api/activities/{id}/stop` | stop — closes the segment and clears the bank |
 
 ## Configuration (environment)
 

@@ -19,16 +19,22 @@ pub struct ActivityView {
     pub today_seconds: i64,
     /// Unix seconds timestamp of the running entry, if this activity is running.
     pub running_since: Option<i64>,
+    /// Seconds banked while the current session is paused. Zero once stopped.
+    pub paused_seconds: i64,
 }
 
 /// Creates the schema and enables foreign keys.
+///
+/// Existing databases get migrated in place: older versions lacked the
+/// `paused_seconds` column on `activities`, which is added if missing.
 pub fn init(conn: &Connection) -> Result<()> {
     conn.execute_batch(
         "PRAGMA foreign_keys = ON;
          CREATE TABLE IF NOT EXISTS activities (
              id INTEGER PRIMARY KEY AUTOINCREMENT,
              name TEXT NOT NULL,
-             created_at INTEGER NOT NULL
+             created_at INTEGER NOT NULL,
+             paused_seconds INTEGER NOT NULL DEFAULT 0
          );
          CREATE TABLE IF NOT EXISTS time_entries (
              id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -36,7 +42,19 @@ pub fn init(conn: &Connection) -> Result<()> {
              started_at INTEGER NOT NULL,
              ended_at INTEGER
          );",
-    )
+    )?;
+    let has_paused_seconds: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM pragma_table_info('activities') WHERE name = 'paused_seconds'",
+        [],
+        |row| row.get(0),
+    )?;
+    if has_paused_seconds == 0 {
+        conn.execute(
+            "ALTER TABLE activities ADD COLUMN paused_seconds INTEGER NOT NULL DEFAULT 0",
+            [],
+        )?;
+    }
+    Ok(())
 }
 
 /// Opens a database file and initializes the schema.
@@ -59,7 +77,8 @@ pub fn list_activities(conn: &Connection, now: i64, day_start: i64) -> Result<Ve
                          AND e.started_at <= :now
                          AND COALESCE(e.ended_at, :now) > :day_start), 0),
              (SELECT e2.started_at FROM time_entries e2
-              WHERE e2.activity_id = a.id AND e2.ended_at IS NULL)
+              WHERE e2.activity_id = a.id AND e2.ended_at IS NULL),
+             a.paused_seconds
          FROM activities a
          ORDER BY a.id",
     )?;
@@ -73,6 +92,7 @@ pub fn list_activities(conn: &Connection, now: i64, day_start: i64) -> Result<Ve
                 total_seconds: row.get(3)?,
                 today_seconds: row.get(4)?,
                 running_since: row.get(5)?,
+                paused_seconds: row.get(6)?,
             })
         },
     )?;
@@ -105,6 +125,7 @@ pub fn create_activity(conn: &Connection, name: &str, now: i64) -> Result<Activi
         total_seconds: 0,
         today_seconds: 0,
         running_since: None,
+        paused_seconds: 0,
     })
 }
 
@@ -144,10 +165,7 @@ pub fn start_activity(conn: &mut Connection, activity_id: i64, now: i64) -> Resu
         return Ok(true);
     }
     let transaction = conn.transaction()?;
-    transaction.execute(
-        "UPDATE time_entries SET ended_at = ?1 WHERE ended_at IS NULL",
-        params![now],
-    )?;
+    bank_all_running(&transaction, now)?;
     transaction.execute(
         "INSERT INTO time_entries (activity_id, started_at) VALUES (?1, ?2)",
         params![activity_id, now],
@@ -156,14 +174,74 @@ pub fn start_activity(conn: &mut Connection, activity_id: i64, now: i64) -> Resu
     Ok(true)
 }
 
-/// Pauses (stops) the running entry of an activity.
+/// Banks the elapsed time of every running entry into its activity's
+/// `paused_seconds` and closes the entries. Resuming later opens a new
+/// entry, so paused cards keep their frozen time until they are stopped.
+fn bank_all_running(conn: &Connection, now: i64) -> Result<()> {
+    conn.execute(
+        "UPDATE activities SET paused_seconds = paused_seconds +
+             COALESCE((SELECT :now - started_at FROM time_entries
+                       WHERE activity_id = activities.id AND ended_at IS NULL), 0)
+         WHERE id IN (SELECT activity_id FROM time_entries WHERE ended_at IS NULL)",
+        params![now],
+    )?;
+    conn.execute(
+        "UPDATE time_entries SET ended_at = ?1 WHERE ended_at IS NULL",
+        params![now],
+    )?;
+    Ok(())
+}
+
+/// Pauses the running entry of an activity, banking its elapsed time.
 /// Returns false if the activity has no running entry.
 pub fn pause_activity(conn: &Connection, activity_id: i64, now: i64) -> Result<bool> {
-    let paused = conn.execute(
+    let running = conn
+        .query_row(
+            "SELECT 1 FROM time_entries WHERE activity_id = ?1 AND ended_at IS NULL",
+            [activity_id],
+            |_| Ok(()),
+        )
+        .optional()?;
+    if running.is_none() {
+        return Ok(false);
+    }
+    let started_at = running_started_at(conn, activity_id)?;
+    conn.execute(
+        "UPDATE activities SET paused_seconds = paused_seconds + ?1 WHERE id = ?2",
+        params![now - started_at, activity_id],
+    )?;
+    conn.execute(
         "UPDATE time_entries SET ended_at = ?1 WHERE activity_id = ?2 AND ended_at IS NULL",
         params![now, activity_id],
     )?;
-    Ok(paused > 0)
+    Ok(true)
+}
+
+/// The `started_at` of an activity's running entry, or 0 if none.
+fn running_started_at(conn: &Connection, activity_id: i64) -> Result<i64> {
+    conn.query_row(
+        "SELECT COALESCE(MAX(started_at), 0) FROM time_entries
+         WHERE activity_id = ?1 AND ended_at IS NULL",
+        [activity_id],
+        |row| row.get(0),
+    )
+}
+
+/// Stops tracking: banks any running entry, then discards the banked
+/// seconds. Completed segments stay in the database, so totals are
+/// unaffected. Returns false if the activity does not exist.
+pub fn stop_activity(conn: &Connection, activity_id: i64, now: i64) -> Result<bool> {
+    if !activity_exists(conn, activity_id)? {
+        return Ok(false);
+    }
+    // Banks the running entry if there is one; a paused bank is simply
+    // discarded below. Either way, the card ends up idle with zero bank.
+    pause_activity(conn, activity_id, now)?;
+    conn.execute(
+        "UPDATE activities SET paused_seconds = 0 WHERE id = ?1",
+        [activity_id],
+    )?;
+    Ok(true)
 }
 
 #[cfg(test)]
@@ -222,8 +300,105 @@ mod tests {
         assert!(start_activity(&mut conn, b.id, 300).unwrap());
         let listed = list_activities(&conn, 300, 100).unwrap();
         assert_eq!(listed[0].running_since, None, "A was paused");
+        assert_eq!(listed[0].paused_seconds, 100, "A's elapsed got banked");
         assert_eq!(listed[0].total_seconds, 100, "A ran from 200 to 300");
         assert_eq!(listed[1].running_since, Some(300));
+    }
+
+    #[test]
+    fn pause_banks_the_elapsed_time() {
+        let mut conn = memory_db();
+        let view = create_activity(&conn, "A", 100).unwrap();
+        start_activity(&mut conn, view.id, 200).unwrap();
+        pause_activity(&conn, view.id, 350).unwrap();
+        let listed = list_activities(&conn, 350, 100).unwrap();
+        assert_eq!(listed[0].running_since, None);
+        assert_eq!(listed[0].paused_seconds, 150, "frozen for the resume");
+        assert_eq!(listed[0].total_seconds, 150);
+    }
+
+    #[test]
+    fn resuming_continues_from_the_banked_time() {
+        let mut conn = memory_db();
+        let view = create_activity(&conn, "A", 100).unwrap();
+        // Session part one: 200→350 (150s banked). Then resumed 1000→1200.
+        start_activity(&mut conn, view.id, 200).unwrap();
+        pause_activity(&conn, view.id, 350).unwrap();
+        start_activity(&mut conn, view.id, 1_000).unwrap();
+        pause_activity(&conn, view.id, 1_200).unwrap();
+        let listed = list_activities(&conn, 1_200, 100).unwrap();
+        assert_eq!(listed[0].paused_seconds, 350, "150 + 200 banked");
+        assert_eq!(listed[0].total_seconds, 350);
+        assert_eq!(listed[0].running_since, None);
+    }
+
+    #[test]
+    fn a_resumed_session_ticks_on_top_of_the_bank() {
+        let mut conn = memory_db();
+        let view = create_activity(&conn, "A", 100).unwrap();
+        start_activity(&mut conn, view.id, 200).unwrap();
+        pause_activity(&conn, view.id, 350).unwrap(); // bank 150
+        start_activity(&mut conn, view.id, 1_000).unwrap();
+        let listed = list_activities(&conn, 1_100, 100).unwrap();
+        assert_eq!(listed[0].paused_seconds, 150);
+        assert_eq!(listed[0].running_since, Some(1_000));
+        // Live display = bank + running elapsed.
+        assert_eq!(listed[0].paused_seconds + 100, listed[0].total_seconds);
+    }
+
+    #[test]
+    fn stop_discards_the_bank_but_keeps_totals() {
+        let mut conn = memory_db();
+        let view = create_activity(&conn, "A", 100).unwrap();
+        start_activity(&mut conn, view.id, 200).unwrap();
+        pause_activity(&conn, view.id, 350).unwrap(); // bank 150
+        assert!(stop_activity(&conn, view.id, 500).unwrap());
+        let listed = list_activities(&conn, 500, 100).unwrap();
+        assert_eq!(listed[0].paused_seconds, 0, "stop clears the bank");
+        assert_eq!(listed[0].total_seconds, 150, "closed segments remain");
+    }
+
+    #[test]
+    fn stop_clears_a_banked_pause_even_without_running_entry() {
+        let mut conn = memory_db();
+        let view = create_activity(&conn, "A", 100).unwrap();
+        start_activity(&mut conn, view.id, 200).unwrap();
+        pause_activity(&conn, view.id, 300).unwrap(); // bank 100
+        assert!(stop_activity(&conn, view.id, 1_000).unwrap());
+        let listed = list_activities(&conn, 1_000, 100).unwrap();
+        assert_eq!(listed[0].paused_seconds, 0);
+        assert_eq!(listed[0].total_seconds, 100);
+    }
+
+    #[test]
+    fn stop_on_missing_activity_returns_false() {
+        let conn = memory_db();
+        assert!(!stop_activity(&conn, 999, 100).unwrap());
+    }
+
+    #[test]
+    fn older_databases_get_the_paused_seconds_column() {
+        // Build a database the way v1 (before the migration) would have.
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE activities (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 name TEXT NOT NULL,
+                 created_at INTEGER NOT NULL
+             );
+             CREATE TABLE time_entries (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 activity_id INTEGER NOT NULL REFERENCES activities(id) ON DELETE CASCADE,
+                 started_at INTEGER NOT NULL,
+                 ended_at INTEGER
+             );
+             INSERT INTO activities (name, created_at) VALUES ('Legacy', 100);",
+        )
+        .unwrap();
+        init(&conn).unwrap(); // must add the column without losing data
+        let listed = list_activities(&conn, 100, 100).unwrap();
+        assert_eq!(listed[0].name, "Legacy");
+        assert_eq!(listed[0].paused_seconds, 0);
     }
 
     #[test]

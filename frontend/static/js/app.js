@@ -82,8 +82,10 @@ function render() {
 }
 
 function buildCard(activity) {
+  const running = Boolean(activity.running_since);
+  const paused = !running && activity.paused_seconds > 0;
   const card = document.createElement("article");
-  card.className = activity.running_since ? "card running" : "card";
+  card.className = running ? "card running" : paused ? "card paused" : "card";
 
   const title = document.createElement("h2");
   title.textContent = activity.name;
@@ -96,18 +98,22 @@ function buildCard(activity) {
     `${formatDuration(activity.today_seconds)} today`;
   card.append(totals);
 
+  // Live display: while running it ticks on top of the banked seconds;
+  // while paused it is frozen at the banked seconds.
   const live = document.createElement("p");
   live.className = "elapsed";
-  if (activity.running_since) {
-    live.textContent = formatLive(elapsedSeconds(activity));
+  if (running || paused) {
+    const banked = activity.paused_seconds;
+    const liveSeconds = running ? banked + elapsedSeconds(activity) : banked;
+    live.textContent = formatLive(liveSeconds);
   }
   card.append(live);
 
   const actions = document.createElement("div");
   actions.className = "actions";
   const playPauseButton = document.createElement("button");
-  playPauseButton.className = activity.running_since ? "pause" : "play";
-  playPauseButton.textContent = activity.running_since ? "⏸ Pause" : "▶ Play";
+  playPauseButton.className = running ? "pause" : "play";
+  playPauseButton.textContent = running ? "⏸ Pause" : paused ? "▶ Resume" : "▶ Play";
   playPauseButton.addEventListener("click", async () => {
     const action = activity.running_since ? "pause" : "start";
     await withServer(`/api/activities/${activity.id}/${action}`, { method: "POST" });
@@ -116,9 +122,9 @@ function buildCard(activity) {
   const stopButton = document.createElement("button");
   stopButton.className = "stop";
   stopButton.textContent = "⏹ Stop";
-  stopButton.disabled = !activity.running_since;
+  stopButton.disabled = !running && !paused;
   stopButton.addEventListener("click", async () => {
-    await withServer(`/api/activities/${activity.id}/pause`, { method: "POST" });
+    await withServer(`/api/activities/${activity.id}/stop`, { method: "POST" });
   });
   actions.append(playPauseButton, stopButton);
   card.append(actions);
@@ -168,7 +174,8 @@ setInterval(() => {
   for (let i = 0; i < activities.length; i++) {
     const live = cardsElement.children[i]?.querySelector(".elapsed");
     if (live && activities[i].running_since) {
-      live.textContent = formatLive(elapsedSeconds(activities[i]));
+      const banked = activities[i].paused_seconds;
+      live.textContent = formatLive(banked + elapsedSeconds(activities[i]));
     }
   }
 }, 1000);

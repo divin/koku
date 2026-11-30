@@ -197,6 +197,19 @@ async fn pause_activity(
     current_view(&state, activity_id).await
 }
 
+async fn stop_activity(
+    State(state): State<AppState>,
+    Path(activity_id): Path<i64>,
+) -> Result<Json<ActivityView>, ApiError> {
+    let stopped = with_db(&state, |conn| {
+        db::stop_activity(conn, activity_id, (state.now)())
+    })?;
+    if !stopped {
+        return Err(ApiError::NotFound("activity not found"));
+    }
+    current_view(&state, activity_id).await
+}
+
 /// Fetches one activity view after a mutation so the client can update a
 /// single card without refetching the whole dashboard.
 async fn current_view(state: &AppState, activity_id: i64) -> Result<Json<ActivityView>, ApiError> {
@@ -226,6 +239,7 @@ pub fn router(state: AppState, static_dir: PathBuf) -> Router {
         )
         .route("/api/activities/{id}/start", post(start_activity))
         .route("/api/activities/{id}/pause", post(pause_activity))
+        .route("/api/activities/{id}/stop", post(stop_activity))
         .with_state(state);
 
     api_routes.fallback_service(
