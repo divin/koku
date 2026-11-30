@@ -566,8 +566,14 @@ mod tests {
         assert_eq!(
             view.activities,
             vec![
-                ActivityLabel { id: a.id, name: "A".into() },
-                ActivityLabel { id: b.id, name: "B".into() },
+                ActivityLabel {
+                    id: a.id,
+                    name: "A".into()
+                },
+                ActivityLabel {
+                    id: b.id,
+                    name: "B".into()
+                },
             ]
         );
     }
@@ -589,10 +595,7 @@ mod tests {
         start_activity(&mut conn, a.id, 500).unwrap();
         pause_activity(&conn, a.id, 900).unwrap(); // before day 1
         let view = stats(&conn, 12_000, &three_days()).unwrap();
-        assert!(view
-            .days
-            .iter()
-            .all(|day| day.per_activity.is_empty()));
+        assert!(view.days.iter().all(|day| day.per_activity.is_empty()));
     }
 
     #[test]
