@@ -5,6 +5,8 @@
 // The chart palette (palette-2…5) is project-specific: categorical data-vis
 // colors that kohaku intentionally does not define.
 
+@use "kohaku/sass/tokens";
+
 $card-bg: var(--surface);
 $accent: var(--accent);
 $danger: var(--error);
