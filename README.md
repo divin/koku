@@ -1,6 +1,6 @@
 # Koku ⏱
 
-**Koku (刻, "a moment" in old Japanese timekeeping) is a tiny self-hosted study-time tracker.** Define an activity ("Japanese Study"), get a card with play/pause/stop, and every session is stored in SQLite. Totals show on the card; stats come later.
+**Koku (刻, "a moment" in old Japanese timekeeping) is a tiny self-hosted time tracker.** Define an activity, get a card with play/pause/stop, and every session is stored in SQLite. Totals show on the card; stats come later.
 
 AI tools were used during development.
 

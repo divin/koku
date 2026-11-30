@@ -1,4 +1,4 @@
-//! koku — a tiny self-hosted study-time tracker.
+//! koku — a tiny self-hosted time tracker.
 
 use std::{net::SocketAddr, path::PathBuf};
 
