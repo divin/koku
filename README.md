@@ -82,3 +82,7 @@ just frontend-build  # build the static frontend into frontend/public
 
 - v2: per-day/week stats on the dashboard (the schema already supports it)
 - later: manual time correction, activity reordering, heatmap/streaks
+
+## 📄 License
+
+Licensed under the GNU Affero General Public License v3.0 — see [LICENSE](LICENSE).
