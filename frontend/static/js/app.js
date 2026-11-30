@@ -139,8 +139,6 @@ function buildCard(activity) {
   });
 
   const deleteButton = document.createElement("button");
-
-  const deleteButton = document.createElement("button");
   deleteButton.className = "delete";
   deleteButton.textContent = "🗑 Delete";
   deleteButton.addEventListener("click", async () => {
