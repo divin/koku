@@ -45,12 +45,28 @@ function formatDuration(totalSeconds) {
   return `${minutes}m`;
 }
 
-/** 0..4 heatmap intensity from tracked seconds in a day. */
-function level(totalSeconds) {
-  if (totalSeconds <= 0) return 0;
-  if (totalSeconds < 30 * 60) return 1;
-  if (totalSeconds < 60 * 60) return 2;
-  if (totalSeconds < 2 * 60 * 60) return 3;
+/**
+ * Heatmap intensity thresholds, computed from the visible data: quartiles
+ * over the nonzero day totals. This makes the scale per-card — filtering
+ * to a quiet activity still spreads its days across levels 1–4.
+ *
+ * Returns null when nothing is visible.
+ */
+function levelThresholds(visibleSeconds) {
+  const nonzero = visibleSeconds.filter((seconds) => seconds > 0).sort((a, b) => a - b);
+  if (nonzero.length === 0) return null;
+  const quantile = (fraction) =>
+    nonzero[Math.min(nonzero.length - 1, Math.floor(fraction * nonzero.length))];
+  return [quantile(0.25), quantile(0.5), quantile(0.75)];
+}
+
+/** 0..4 heatmap intensity against the computed thresholds. */
+function levelFor(seconds, thresholds) {
+  if (seconds <= 0 || thresholds === null) return 0;
+  const [first, second, third] = thresholds;
+  if (seconds <= first) return 1;
+  if (seconds <= second) return 2;
+  if (seconds <= third) return 3;
   return 4;
 }
 
@@ -159,10 +175,12 @@ function renderBars() {
  */
 function renderHeatmap() {
   const days = statsData.days;
+  // Visible day totals first — the intensity scale derives from them.
+  const visibleSeconds = days.map(selectedSeconds);
+  const thresholds = levelThresholds(visibleSeconds);
   const firstDate = new Date(`${days[0].date}T00:00:00`);
   const firstRow = (firstDate.getUTCDay() + 6) % 7; // Monday-based rows
   const weekCount = Math.ceil((firstRow + days.length) / 7);
-  const cells = Array.from({ length: 7 }, () => Array(weekCount).fill(null));
   const monthLabels = Array(weekCount).fill("");
   let previousMonth = "";
   for (let index = 0; index < days.length; index += 1) {
@@ -173,8 +191,6 @@ function renderHeatmap() {
         date.toLocaleDateString(undefined, { month: "short" });
       previousMonth = monthKey;
     }
-    const position = firstRow + index;
-    cells[position % 7][Math.floor(position / 7)] = days[index];
   }
 
   const tableHead = element("thead");
@@ -190,17 +206,18 @@ function renderHeatmap() {
   for (let rowIndex = 0; rowIndex < 7; rowIndex += 1) {
     const row = element("tr");
     row.append(element("th", "activity-day-label", weekdays[rowIndex]));
-    for (const day of cells[rowIndex]) {
+    for (let weekIndex = 0; weekIndex < weekCount; weekIndex += 1) {
+      const dayIndex = weekIndex * 7 + rowIndex - firstRow;
       const cell = element("td");
-      if (day === null) {
+      if (dayIndex < 0 || dayIndex >= days.length) {
         cell.setAttribute("aria-hidden", "true");
       } else {
-        const seconds = selectedSeconds(day);
-        const cellLevel = level(seconds);
+        const seconds = visibleSeconds[dayIndex];
+        const cellLevel = levelFor(seconds, thresholds);
         cell.className = `activity-cell activity-level-${cellLevel}`;
         const label = seconds > 0
-          ? `${formatDate(day.date)}: ${formatDuration(seconds)}`
-          : formatDate(day.date);
+          ? `${formatDate(days[dayIndex].date)}: ${formatDuration(seconds)}`
+          : formatDate(days[dayIndex].date);
         cell.title = label;
         cell.setAttribute("aria-label", label);
       }
