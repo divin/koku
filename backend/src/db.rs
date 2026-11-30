@@ -217,6 +217,30 @@ pub fn pause_activity(conn: &Connection, activity_id: i64, now: i64) -> Result<b
     Ok(true)
 }
 
+/// Local-midnight unix timestamps for the `day_count` days ending with the
+/// local day containing `now`, oldest first. Host-timezone-dependent, so
+/// not unit-tested; the aggregation in `stats` is.
+pub fn local_day_starts(now: i64, day_count: i64) -> Vec<(chrono::NaiveDate, i64)> {
+    use chrono::{Local, TimeZone};
+
+    let today = Local
+        .timestamp_opt(now, 0)
+        .single()
+        .expect("now is valid")
+        .date_naive();
+    let first_date = today - chrono::Duration::days(day_count - 1);
+    (0..day_count)
+        .map(|offset| {
+            let date = first_date + chrono::Duration::days(offset);
+            let midnight = Local
+                .from_local_datetime(&date.and_hms_opt(0, 0, 0).expect("midnight is valid"))
+                .single()
+                .expect("midnight maps to one local time")
+                .timestamp();
+            (date, midnight)
+        })
+        .collect()
+}
 /// The `started_at` of an activity's running entry, or 0 if none.
 fn running_started_at(conn: &Connection, activity_id: i64) -> Result<i64> {
     conn.query_row(
@@ -242,6 +266,116 @@ pub fn stop_activity(conn: &Connection, activity_id: i64, now: i64) -> Result<bo
         [activity_id],
     )?;
     Ok(true)
+}
+
+/// One day of the heatmap: total tracked seconds across all activities.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct DailyStat {
+    /// Local date as ISO, e.g. "2026-11-30".
+    pub date: String,
+    pub total_seconds: i64,
+}
+
+/// Per-activity seconds for one recent day (bar chart segments).
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct ActivityDayStat {
+    /// Local date as ISO, e.g. "2026-11-30".
+    pub date: String,
+    /// `(activity_id, seconds)` sorted by activity id.
+    pub per_activity: Vec<(i64, i64)>,
+}
+
+/// The payload of `GET /api/stats`.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct StatsView {
+    pub days: Vec<DailyStat>,
+    pub recent_days: Vec<ActivityDayStat>,
+}
+
+/// Day-level statistics for the last `day_count` local days.
+///
+/// Entries spanning midnight are split across the days they touch. The
+/// newest day is the local day containing `now`.
+pub fn stats(
+    conn: &Connection,
+    now: i64,
+    day_starts: &[(chrono::NaiveDate, i64)],
+    recent_day_count: i64,
+) -> Result<StatsView> {
+    let day_count = day_starts.len() as i64;
+    let heat_start = day_starts[0].1;
+    let range_end = now + 1;
+
+    // Pull the entries that can touch the covered window.
+    let mut statement = conn.prepare(
+        "SELECT started_at, COALESCE(ended_at, :now), activity_id
+         FROM time_entries
+         WHERE started_at < :range_end AND COALESCE(ended_at, :now) > :range_start
+         ORDER BY started_at",
+    )?;
+    let entries = statement.query_map(
+        rusqlite::named_params! { ":now": now, ":range_start": heat_start, ":range_end": range_end },
+        |row| {
+            Ok((
+                row.get::<_, i64>(0)?,
+                row.get::<_, i64>(1)?,
+                row.get::<_, i64>(2)?,
+            ))
+        },
+    )?;
+
+    let mut day_totals: Vec<i64> = vec![0; day_count as usize];
+    let recent_count = recent_day_count as usize;
+    let recent_offset = day_count as usize - recent_count;
+    let mut recent_days: Vec<Vec<(i64, i64)>> = vec![vec![]; recent_count];
+
+    for entry in entries {
+        let (started_at, ended_at, activity_id) = entry?;
+        for (index, &(date, day_start)) in day_starts.iter().enumerate() {
+            let day_end = day_starts
+                .get(index + 1)
+                .map(|&(_, next_start)| next_start)
+                .unwrap_or(range_end);
+            let overlap_start = started_at.max(day_start);
+            let overlap_end = ended_at.min(day_end);
+            if overlap_end > overlap_start {
+                let seconds = overlap_end - overlap_start;
+                day_totals[index] += seconds;
+                if index >= recent_offset {
+                    let per_day = &mut recent_days[index - recent_offset];
+                    // Kept small and sorted on insert: one entry per activity.
+                    match per_day.iter_mut().find(|pair| pair.0 == activity_id) {
+                        Some(pair) => pair.1 += seconds,
+                        None => per_day.push((activity_id, seconds)),
+                    }
+                }
+            }
+            let _ = date;
+        }
+    }
+
+    for day in &mut recent_days {
+        day.sort();
+    }
+
+    Ok(StatsView {
+        days: day_starts
+            .iter()
+            .zip(day_totals)
+            .map(|((date, _), seconds)| DailyStat {
+                date: date.format("%Y-%m-%d").to_string(),
+                total_seconds: seconds,
+            })
+            .collect(),
+        recent_days: day_starts[recent_offset..]
+            .iter()
+            .zip(recent_days)
+            .map(|((date, _), per_activity)| ActivityDayStat {
+                date: date.format("%Y-%m-%d").to_string(),
+                per_activity,
+            })
+            .collect(),
+    })
 }
 
 #[cfg(test)]
@@ -399,6 +533,67 @@ mod tests {
         let listed = list_activities(&conn, 100, 100).unwrap();
         assert_eq!(listed[0].name, "Legacy");
         assert_eq!(listed[0].paused_seconds, 0);
+    }
+
+    /// Fixed day boundaries for stats tests: three days of 1000 seconds
+    /// each, oldest first.
+    fn three_days() -> Vec<(chrono::NaiveDate, i64)> {
+        [
+            (chrono::NaiveDate::from_ymd_opt(2030, 1, 1).unwrap(), 10_000),
+            (chrono::NaiveDate::from_ymd_opt(2030, 1, 2).unwrap(), 11_000),
+            (chrono::NaiveDate::from_ymd_opt(2030, 1, 3).unwrap(), 12_000),
+        ]
+        .to_vec()
+    }
+
+    #[test]
+    fn stats_sum_per_day_and_split_entries_across_midnight() {
+        let mut conn = memory_db();
+        let a = create_activity(&conn, "A", 100).unwrap();
+        let b = create_activity(&conn, "B", 100).unwrap();
+        // Day 1: 300s in A. Day 2: 200s in A. Entry spanning 1→2 in B:
+        // 10_500→11_100 splits into 500s on day 1 and 100s on day 2.
+        start_activity(&mut conn, a.id, 10_100).unwrap();
+        pause_activity(&conn, a.id, 10_400).unwrap();
+        start_activity(&mut conn, a.id, 11_000).unwrap();
+        pause_activity(&conn, a.id, 11_200).unwrap();
+        start_activity(&mut conn, b.id, 10_500).unwrap();
+        pause_activity(&conn, b.id, 11_100).unwrap();
+
+        let view = stats(&conn, 12_000, &three_days(), 2).unwrap();
+        assert_eq!(view.days[0].total_seconds, 800, "300 + 500");
+        assert_eq!(view.days[1].total_seconds, 300, "200 + 100");
+        assert_eq!(view.days[2].total_seconds, 0);
+        assert_eq!(view.days[0].date, "2030-01-01");
+
+        // Recent days: only the last two, per-activity breakdown.
+        let recent = &view.recent_days;
+        assert_eq!(recent.len(), 2);
+        assert_eq!(recent[0].date, "2030-01-02");
+        assert_eq!(recent[0].per_activity, vec![(a.id, 200), (b.id, 100)]);
+        assert_eq!(recent[1].date, "2030-01-03");
+        assert!(recent[1].per_activity.is_empty());
+    }
+
+    #[test]
+    fn stats_include_a_running_session_up_to_now() {
+        let mut conn = memory_db();
+        let a = create_activity(&conn, "A", 100).unwrap();
+        start_activity(&mut conn, a.id, 11_500).unwrap(); // still running
+        let view = stats(&conn, 11_900, &three_days(), 2).unwrap();
+        assert_eq!(view.days[1].total_seconds, 400);
+        assert_eq!(view.days[2].total_seconds, 0, "capped at now");
+        assert_eq!(view.recent_days[0].per_activity, vec![(a.id, 400)]);
+    }
+
+    #[test]
+    fn stats_ignore_entries_older_than_the_window() {
+        let mut conn = memory_db();
+        let a = create_activity(&conn, "A", 100).unwrap();
+        start_activity(&mut conn, a.id, 500).unwrap();
+        pause_activity(&conn, a.id, 900).unwrap(); // before day 1
+        let view = stats(&conn, 12_000, &three_days(), 2).unwrap();
+        assert!(view.days.iter().all(|day| day.total_seconds == 0));
     }
 
     #[test]

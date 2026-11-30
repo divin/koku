@@ -223,6 +223,13 @@ async fn current_view(state: &AppState, activity_id: i64) -> Result<Json<Activit
     Ok(Json(view))
 }
 
+async fn get_stats(State(state): State<AppState>) -> Result<Json<db::StatsView>, ApiError> {
+    let now = (state.now)();
+    // Heatmap: 364 days. Bar chart: the last 7 of those days.
+    let day_starts = db::local_day_starts(now, 364);
+    with_db(&state, |conn| db::stats(conn, now, &day_starts, 7)).map(Json)
+}
+
 /// Builds the full application router: the JSON API plus the static Zola
 /// site served as the fallback for everything else.
 ///
@@ -233,6 +240,7 @@ pub fn router(state: AppState, static_dir: PathBuf) -> Router {
             "/api/activities",
             get(list_activities).post(create_activity),
         )
+        .route("/api/stats", get(get_stats))
         .route(
             "/api/activities/{id}",
             patch(rename_activity).delete(delete_activity),

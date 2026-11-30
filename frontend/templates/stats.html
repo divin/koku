@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Stats — {{ config.title }}</title>
+  <link rel="stylesheet" href="{{ get_url(path='app.css') }}">
+  <script defer src="{{ get_url(path='js/stats.js') }}"></script>
+</head>
+<body>
+  <main>
+    <h1>Koku <span class="subtitle">stats</span></h1>
+    <nav class="top-nav"><a href="{{ get_url(path='/') }}">← Dashboard</a></nav>
+
+    <p id="error" class="error" hidden></p>
+    <p id="loading" role="status">Loading…</p>
+
+    <section aria-label="Last seven days">
+      <h2>Last 7 days</h2>
+      <div id="bars" class="bars"></div>
+      <p id="bars-summary" class="summary"></p>
+    </section>
+
+    <section aria-label="Activity heatmap">
+      <h2>Last 52 weeks</h2>
+      <div id="heatmap-scroll" class="activity-scroll" tabindex="0" role="region"
+           aria-label="Tracked time per day during the last 364 local days">
+        <table id="heatmap" class="activity-grid"></table>
+      </div>
+      <p id="heatmap-summary" class="summary"></p>
+      <div class="legend" aria-hidden="true">
+        <span>less</span>
+        <span class="legend-swatch level-0"></span>
+        <span class="legend-swatch level-1"></span>
+        <span class="legend-swatch level-2"></span>
+        <span class="legend-swatch level-3"></span>
+        <span class="legend-swatch level-4"></span>
+        <span>more</span>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
