@@ -1,17 +1,26 @@
-// Koku dashboard styles.
+// Koku dashboard styles, on the kohaku design system (vendored submodule).
+// Kohaku supplies the three themes (paper / dusk / coal); the default is
+// dusk, set via html[data-theme="dusk"] in the templates.
+//
+// The chart palette (palette-2…5) is project-specific: categorical data-vis
+// colors that kohaku intentionally does not define.
 
-$card-bg: #1d2330;
-$accent: #7aa2f7;
-$danger: #f7768e;
-$success: #9ece6a;
-$fg: #e0e6f0;
-$muted: #8892a8;
-$running-glow: 0 0 12px rgba(122, 162, 247, 0.6);
+$card-bg: var(--surface);
+$accent: var(--accent);
+$danger: var(--error);
+$success: var(--ok);
+$fg: var(--ink);
+$muted: var(--muted);
+$on-color: var(--accent-contrast);
+$running-glow: 0 0 12px color-mix(in srgb, var(--accent) 60%, transparent);
+$chart-2: #bb9af7;
+$chart-3: #7dcfff;
+$chart-4: #ff9e64;
 
 body {
-  background: #12151d;
+  background: var(--bg);
   color: $fg;
-  font-family: system-ui, sans-serif;
+  font-family: var(--font-sans);
   margin: 0;
 }
 
@@ -40,7 +49,7 @@ h1 {
   input {
     flex: 1;
     padding: 0.5rem 0.75rem;
-    border: 1px solid #2f3849;
+    border: 1px solid var(--border);
     border-radius: 0.5rem;
     background: $card-bg;
     color: $fg;
@@ -76,7 +85,7 @@ h1 {
   }
 
   &.paused .elapsed {
-    color: #e0af68;
+    color: var(--warn);
   }
 
   h2 {
@@ -112,9 +121,9 @@ h1 {
       cursor: pointer;
       font-size: 0.9rem;
 
-      &.play { background: $success; color: #12151d; }
-      &.pause { background: #e0af68; color: #12151d; }
-      &.stop { background: $danger; color: #12151d; }
+      &.play { background: $success; color: $on-color; }
+      &.pause { background: var(--warn); color: $on-color; }
+      &.stop { background: $danger; color: $on-color; }
       &:disabled { opacity: 0.4; cursor: default; }
     }
   }
@@ -136,7 +145,7 @@ h1 {
       color: $muted;
 
       &:hover {
-        background: #2f3849;
+        background: var(--control-hover);
         color: $fg;
       }
     }
@@ -163,7 +172,7 @@ h1 {
     color: $muted;
     text-decoration: none;
     font-size: 0.95rem;
-    border: 1px solid #2f3849;
+    border: 1px solid var(--border);
     border-radius: 0.5rem;
     padding: 0.3rem 0.8rem;
 
@@ -197,7 +206,7 @@ h2 {
     display: inline-flex;
     align-items: center;
     gap: 0.4rem;
-    border: 1px solid #2f3849;
+    border: 1px solid var(--border);
     border-radius: 2rem;
     background: $card-bg;
     color: $fg;
@@ -219,10 +228,10 @@ h2 {
 
       &.palette-0 { background: $accent; }
       &.palette-1 { background: $success; }
-      &.palette-2 { background: #e0af68; }
-      &.palette-3 { background: #bb9af7; }
-      &.palette-4 { background: #7dcfff; }
-      &.palette-5 { background: #ff9e64; }
+      &.palette-2 { background: var(--warn); }
+      &.palette-3 { background: $chart-2; }
+      &.palette-4 { background: $chart-3; }
+      &.palette-5 { background: $chart-4; }
     }
   }
 }
@@ -259,10 +268,10 @@ h2 {
 
   &.palette-0 { background: $accent; }
   &.palette-1 { background: $success; }
-  &.palette-2 { background: #e0af68; }
-  &.palette-3 { background: #bb9af7; }
-  &.palette-4 { background: #7dcfff; }
-  &.palette-5 { background: #ff9e64; }
+  &.palette-2 { background: var(--warn); }
+  &.palette-3 { background: $chart-2; }
+  &.palette-4 { background: $chart-3; }
+  &.palette-5 { background: $chart-4; }
 }
 
 .bar-label {
@@ -303,18 +312,20 @@ h2 {
     white-space: nowrap;
   }
 
+  // Heat ramp derived from the ember accent over the surface, matching the
+  // kohaku-based heatmap style used by tana.
   .activity-cell {
     width: 100%;
     height: 14px;
     padding: 0;
     border: 0;
     border-radius: 2px;
-    background: #252d33;
+    background: $card-bg;
 
-    &.activity-level-1 { background: #174f35; }
-    &.activity-level-2 { background: #167344; }
-    &.activity-level-3 { background: #24a05a; }
-    &.activity-level-4 { background: #52d17a; }
+    &.activity-level-1 { background: color-mix(in srgb, var(--accent) 28%, var(--surface)); }
+    &.activity-level-2 { background: color-mix(in srgb, var(--accent) 55%, var(--surface)); }
+    &.activity-level-3 { background: color-mix(in srgb, var(--accent) 80%, var(--surface)); }
+    &.activity-level-4 { background: var(--accent); }
   }
 }
 
@@ -329,11 +340,11 @@ h2 {
     width: 12px;
     height: 12px;
     border-radius: 2px;
-    background: #252d33;
+    background: $card-bg;
 
-    &.level-1 { background: #174f35; }
-    &.level-2 { background: #167344; }
-    &.level-3 { background: #24a05a; }
-    &.level-4 { background: #52d17a; }
+    &.level-1 { background: color-mix(in srgb, var(--accent) 28%, var(--surface)); }
+    &.level-2 { background: color-mix(in srgb, var(--accent) 55%, var(--surface)); }
+    &.level-3 { background: color-mix(in srgb, var(--accent) 80%, var(--surface)); }
+    &.level-4 { background: var(--accent); }
   }
 }
