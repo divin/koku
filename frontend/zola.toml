@@ -6,5 +6,6 @@ theme = "kohaku"
 
 [extra]
 kohaku_default_theme = "coal"
-kohaku_hide_brand = true
+kohaku_kanji = "刻"
+kohaku_tagline = "time tracker"
 kohaku_nav = [{ name = "Stats", path = "/stats/" }]
