@@ -6,13 +6,6 @@
 // The chart palette (palette-2…5) is project-specific: categorical data-vis
 // colors that kohaku intentionally does not define.
 
-$card-bg: var(--surface);
-$accent: var(--accent);
-$danger: var(--error);
-$success: var(--ok);
-$fg: var(--ink);
-$muted: var(--muted);
-$on-color: var(--accent-contrast);
 $running-glow: 0 0 12px color-mix(in srgb, var(--accent) 60%, transparent);
 $chart-2: #bb9af7;
 $chart-3: #7dcfff;
@@ -29,15 +22,15 @@ $chart-4: #ff9e64;
     padding: 0.5rem 0.75rem;
     border: 1px solid var(--border);
     border-radius: 0.5rem;
-    background: $card-bg;
-    color: $fg;
+    background: var(--surface);
+    color: var(--ink);
   }
 
   button {
     padding: 0.5rem 1.25rem;
     border: none;
     border-radius: 0.5rem;
-    background: $accent;
+    background: var(--accent);
     color: #12151d;
     font-weight: bold;
     cursor: pointer;
@@ -69,7 +62,7 @@ $chart-4: #ff9e64;
 
   .totals {
     margin: 0;
-    color: $muted;
+    color: var(--muted);
     font-size: 0.9rem;
   }
 
@@ -78,7 +71,7 @@ $chart-4: #ff9e64;
     font-size: 1.75rem;
     font-variant-numeric: tabular-nums;
     min-height: 1.9em;
-    color: $accent;
+    color: var(--accent);
   }
 
   // Primary controls: play/pause and stop share one row, equal width.
@@ -94,9 +87,9 @@ $chart-4: #ff9e64;
       cursor: pointer;
       font-size: 0.9rem;
 
-      &.play { background: $success; color: $on-color; }
-      &.pause { background: var(--warn); color: $on-color; }
-      &.stop { background: $danger; color: $on-color; }
+      &.play { background: var(--ok); color: var(--accent-contrast); }
+      &.pause { background: var(--warn); color: var(--accent-contrast); }
+      &.stop { background: var(--error); color: var(--accent-contrast); }
       &:disabled { opacity: 0.4; cursor: default; }
     }
   }
@@ -115,11 +108,11 @@ $chart-4: #ff9e64;
       cursor: pointer;
       font-size: 0.75rem;
       background: transparent;
-      color: $muted;
+      color: var(--muted);
 
       &:hover {
         background: var(--control-hover);
-        color: $fg;
+        color: var(--ink);
       }
     }
   }
@@ -133,8 +126,26 @@ h2 {
 }
 
 .summary {
-  color: $muted;
+  color: var(--muted);
   font-size: 0.9rem;
+}
+
+// Scroll affordance: a soft fade at the right edge while the heatmap
+// hides content beyond the viewport (JS toggles .has-more on the
+// scroller). Without it the clipped last column reads as a bug.
+.activity-scroll {
+  position: relative;
+}
+
+.activity-scroll.has-more::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 2.5rem;
+  background: linear-gradient(to right, transparent, var(--bg));
+  pointer-events: none;
 }
 
 // Activity filter chips (they drive the bar chart AND the heatmap).
@@ -150,14 +161,14 @@ h2 {
     gap: 0.4rem;
     border: 1px solid var(--border);
     border-radius: 2rem;
-    background: $card-bg;
-    color: $fg;
+    background: var(--surface);
+    color: var(--ink);
     padding: 0.25rem 0.75rem 0.25rem 0.5rem;
     cursor: pointer;
     font-size: 0.85rem;
 
     &.off {
-      color: $muted;
+      color: var(--muted);
       opacity: 0.6;
 
       .chip-swatch { opacity: 0.3; }
@@ -168,8 +179,8 @@ h2 {
       height: 0.8rem;
       border-radius: 0.2rem;
 
-      &.palette-0 { background: $accent; }
-      &.palette-1 { background: $success; }
+      &.palette-0 { background: var(--accent); }
+      &.palette-1 { background: var(--ok); }
       &.palette-2 { background: var(--warn); }
       &.palette-3 { background: $chart-2; }
       &.palette-4 { background: $chart-3; }
@@ -179,6 +190,20 @@ h2 {
 }
 
 // 7-day bar chart.
+.bars-wrap {
+  position: relative;
+}
+
+.empty-hint {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  color: var(--muted);
+  font-size: 0.9rem;
+  pointer-events: none;
+}
+
 .bars {
   display: flex;
   align-items: flex-end;
@@ -208,8 +233,8 @@ h2 {
 .bar-segment {
   width: 100%;
 
-  &.palette-0 { background: $accent; }
-  &.palette-1 { background: $success; }
+  &.palette-0 { background: var(--accent); }
+  &.palette-1 { background: var(--ok); }
   &.palette-2 { background: var(--warn); }
   &.palette-3 { background: $chart-2; }
   &.palette-4 { background: $chart-3; }
@@ -219,5 +244,5 @@ h2 {
 .bar-label {
   margin-top: 0.3rem;
   font-size: 0.8rem;
-  color: $muted;
+  color: var(--muted);
 }

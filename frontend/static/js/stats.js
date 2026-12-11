@@ -8,11 +8,17 @@
 
 const barsElement = document.querySelector("#bars");
 const barsSummary = document.querySelector("#bars-summary");
+const barsEmpty = document.querySelector("#bars-empty");
 const heatmapElement = document.querySelector("#heatmap");
 const monthsElement = document.querySelector("#heatmap-months");
 const heatmapSummary = document.querySelector("#heatmap-summary");
 const legendElement = document.querySelector("#legend");
 const loadingElement = document.querySelector("#loading");
+const heatmapScrollElement = document.querySelector("#heatmap-scroll");
+if (heatmapScrollElement) {
+  heatmapScrollElement.addEventListener("scroll", updateScrollHint, { passive: true });
+  window.addEventListener("resize", updateScrollHint);
+}
 const errorElement = document.querySelector("#error");
 
 let statsData = null;
@@ -35,13 +41,16 @@ async function api(path) {
   return response.json();
 }
 
-/** Formats a duration as e.g. "2h 05m" or "45m" (no seconds). */
+/** Formats a duration as e.g. "2h 05m", "45m", or "9s" (sub-minute). */
 function formatDuration(totalSeconds) {
   const seconds = Math.max(0, Math.floor(totalSeconds));
   const hours = Math.floor(seconds / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);
   if (hours > 0) {
     return `${hours}h ${String(minutes).padStart(2, "0")}m`;
+  }
+  if (minutes === 0) {
+    return `${seconds}s`;
   }
   return `${minutes}m`;
 }
@@ -167,6 +176,7 @@ function renderBars() {
     barsElement.append(column);
   }
   barsSummary.textContent = `${formatDuration(visibleTotal)} tracked in the last 7 days`;
+  if (barsEmpty) barsEmpty.hidden = visibleTotal > 0;
 }
 
 /**
@@ -248,6 +258,22 @@ function renderHeatmap() {
   const activeDays = days.filter((day) => selectedSeconds(day) > 0).length;
   heatmapSummary.textContent =
     `${formatDuration(total)} across ${activeDays} of ${days.length} days`;
+
+  updateScrollHint();
+}
+
+/**
+ * Scroll affordance for the heatmap: show a right-edge fade while content
+ * hides beyond the viewport; drop it at (or near) the scroll end.
+ */
+function updateScrollHint() {
+  if (!heatmapScrollElement) return;
+  const more =
+    heatmapScrollElement.scrollWidth >
+    heatmapScrollElement.clientWidth + 4 &&
+    heatmapScrollElement.scrollLeft <
+      heatmapScrollElement.scrollWidth - heatmapScrollElement.clientWidth - 4;
+  heatmapScrollElement.classList.toggle("has-more", more);
 }
 
 api("/api/stats")
