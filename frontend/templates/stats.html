@@ -3,15 +3,14 @@
 {% block title %}Stats — {{ config.title }}{% endblock title %}
 
 {% block head_extra %}
-  {#- Page subtitle for the site header: set in head_extra because Tera v2
-      allows only extends/block/component at a child template's top level,
-      and head_extra renders before the header include. -#}
-  {% set subtitle = "stats" %}
   <link rel="stylesheet" href="{{ get_url(path='app.css') }}">
   <script defer src="{{ get_url(path='js/stats.js') }}"></script>
 {% endblock head_extra %}
 
 {% block content %}
+  <div class="page-header">
+    <h1>Stats</h1>
+  </div>
   <div id="error" class="state state--error" hidden></div>
   <div id="loading" class="state state--loading" role="status">
     <span class="visually-hidden">Loading…</span>

@@ -6,4 +6,5 @@ theme = "kohaku"
 
 [extra]
 kohaku_default_theme = "coal"
+kohaku_hide_brand = true
 kohaku_nav = [{ name = "Stats", path = "/stats/" }]
