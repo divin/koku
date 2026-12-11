@@ -9,6 +9,7 @@
 const barsElement = document.querySelector("#bars");
 const barsSummary = document.querySelector("#bars-summary");
 const heatmapElement = document.querySelector("#heatmap");
+const monthsElement = document.querySelector("#heatmap-months");
 const heatmapSummary = document.querySelector("#heatmap-summary");
 const legendElement = document.querySelector("#legend");
 const loadingElement = document.querySelector("#loading");
@@ -170,8 +171,11 @@ function renderBars() {
 
 /**
  * Heatmap: 7 rows (Mon..Sun) × week columns, like a GitHub contribution
- * grid, with month labels on top. Children of the existing classed table —
- * never a nested table, or the columns lose their fixed layout.
+ * grid, with month labels on top. Builds the canonical kohaku labelled
+ * grid: a month row (JS sets each label's column span), a day-label
+ * column (static in the template), and one cell span per day in column
+ * flow. Partial weeks get invisible placeholder spans so every day lands
+ * in its weekday row.
  */
 function renderHeatmap() {
   const days = statsData.days;
@@ -181,51 +185,64 @@ function renderHeatmap() {
   const firstDate = new Date(`${days[0].date}T00:00:00`);
   const firstRow = (firstDate.getUTCDay() + 6) % 7; // Monday-based rows
   const weekCount = Math.ceil((firstRow + days.length) / 7);
-  const monthLabels = Array(weekCount).fill("");
+
+  // Month labels: the week column each month first appears in, then spanned
+  // up to the next month's first week (or the end of the rendered range).
+  const monthLabels = [];
   let previousMonth = "";
   for (let index = 0; index < days.length; index += 1) {
     const monthKey = days[index].date.slice(0, 7);
     if (monthKey !== previousMonth) {
       const date = new Date(`${days[index].date}T00:00:00`);
-      monthLabels[Math.floor((firstRow + index) / 7)] =
-        date.toLocaleDateString(undefined, { month: "short" });
+      monthLabels.push({
+        week: Math.floor((firstRow + index) / 7),
+        name: date.toLocaleDateString(undefined, { month: "short" }),
+      });
       previousMonth = monthKey;
     }
   }
-
-  const tableHead = element("thead");
-  const monthRow = element("tr");
-  monthRow.append(element("th", "activity-day-label"));
-  for (const month of monthLabels) {
-    monthRow.append(element("th", "activity-month-label", month));
+  monthsElement.replaceChildren();
+  for (let i = 0; i < monthLabels.length; i += 1) {
+    const nextWeek = i + 1 < monthLabels.length
+      ? monthLabels[i + 1].week
+      : weekCount;
+    const label = element(
+      "span",
+      "activity-month-label",
+      monthLabels[i].name
+    );
+    label.style.gridColumn = `span ${nextWeek - monthLabels[i].week}`;
+    monthsElement.append(label);
   }
-  tableHead.append(monthRow);
 
-  const tableBody = element("tbody");
-  const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-  for (let rowIndex = 0; rowIndex < 7; rowIndex += 1) {
-    const row = element("tr");
-    row.append(element("th", "activity-day-label", weekdays[rowIndex]));
-    for (let weekIndex = 0; weekIndex < weekCount; weekIndex += 1) {
-      const dayIndex = weekIndex * 7 + rowIndex - firstRow;
-      const cell = element("td");
-      if (dayIndex < 0 || dayIndex >= days.length) {
-        cell.setAttribute("aria-hidden", "true");
-      } else {
-        const seconds = visibleSeconds[dayIndex];
-        const cellLevel = levelFor(seconds, thresholds);
-        cell.className = `activity-cell activity-level-${cellLevel}`;
-        const label = seconds > 0
-          ? `${formatDate(days[dayIndex].date)}: ${formatDuration(seconds)}`
-          : formatDate(days[dayIndex].date);
-        cell.title = label;
-        cell.setAttribute("aria-label", label);
-      }
-      row.append(cell);
-    }
-    tableBody.append(row);
+  const placeholder = () => {
+    const node = document.createElement("span");
+    node.setAttribute("aria-hidden", "true");
+    return node;
+  };
+
+  // One cell span per day, in column-flow order (7 rows per week column).
+  heatmapElement.replaceChildren();
+  for (let row = 0; row < firstRow; row += 1) {
+    heatmapElement.append(placeholder());
   }
-  heatmapElement.replaceChildren(tableHead, tableBody);
+  for (let index = 0; index < days.length; index += 1) {
+    const seconds = visibleSeconds[index];
+    const cell = element(
+      "span",
+      `activity-cell activity-level-${levelFor(seconds, thresholds)}`
+    );
+    const label = seconds > 0
+      ? `${formatDate(days[index].date)}: ${formatDuration(seconds)}`
+      : formatDate(days[index].date);
+    cell.title = label;
+    cell.setAttribute("aria-label", label);
+    heatmapElement.append(cell);
+  }
+  const trailing = (7 - ((firstRow + days.length) % 7)) % 7;
+  for (let i = 0; i < trailing; i += 1) {
+    heatmapElement.append(placeholder());
+  }
 
   const total = days.reduce((sum, day) => sum + selectedSeconds(day), 0);
   const activeDays = days.filter((day) => selectedSeconds(day) > 0).length;

@@ -1,56 +1,48 @@
-<!DOCTYPE html>
-<html lang="en" data-theme="coal">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Stats — {{ config.title }}</title>
-  <script>
-    // Pre-paint theme restore: apply the stored kohaku theme before the
-    // stylesheet renders so a reload never flashes the default.
-    try {
-      const stored = localStorage.getItem("kohaku-theme");
-      if (stored) document.documentElement.dataset.theme = stored;
-    } catch {}
-  </script>
+{% extends "base.html" %}
+
+{% block title %}Stats — {{ config.title }}{% endblock title %}
+
+{% block head_extra %}
+  {#- Page subtitle for the site header: set in head_extra because Tera v2
+      allows only extends/block/component at a child template's top level,
+      and head_extra renders before the header include. -#}
+  {% set subtitle = "stats" %}
   <link rel="stylesheet" href="{{ get_url(path='app.css') }}">
-  <script defer src="{{ get_url(path='js/theme-switch.js') }}"></script>
   <script defer src="{{ get_url(path='js/stats.js') }}"></script>
-</head>
-<body>
-  <main>
-    <header class="page-header">
-      <h1>Koku <span class="subtitle">stats</span></h1>
-      <div class="header-actions">
-        <label class="theme-field">
-          <select data-set-theme aria-label="Theme">
-            <option value="paper">Paper</option>
-            <option value="dusk">Dusk</option>
-            <option value="coal">Coal</option>
-          </select>
-        </label>
-        <a class="nav-link" href="/">Dashboard</a>
+{% endblock head_extra %}
+
+{% block content %}
+  <div id="error" class="state state--error" hidden></div>
+  <div id="loading" class="state state--loading" role="status">
+    <span class="visually-hidden">Loading…</span>
+  </div>
+
+  <div id="legend" class="legend-activities" aria-label="Filter by activity"></div>
+
+  <section aria-label="Last seven days">
+    <h2>Last 7 days</h2>
+    <div id="bars" class="bars"></div>
+    <p id="bars-summary" class="summary"></p>
+  </section>
+
+  <section aria-label="Activity heatmap">
+    <h2>Last 52 weeks</h2>
+    <div id="heatmap-scroll" class="activity-scroll" tabindex="0" role="region"
+         aria-label="Tracked time per day during the last 364 local days">
+      <div id="heatmap-months" class="activity-grid activity-months"></div>
+      <div class="activity-body">
+        <div class="activity-days">
+          <span class="activity-day-label">Mon</span>
+          <span class="activity-day-label">Tue</span>
+          <span class="activity-day-label">Wed</span>
+          <span class="activity-day-label">Thu</span>
+          <span class="activity-day-label">Fri</span>
+          <span class="activity-day-label">Sat</span>
+          <span class="activity-day-label">Sun</span>
+        </div>
+        <div id="heatmap" class="activity-grid"></div>
       </div>
-    </header>
-
-    <p id="error" class="error" hidden></p>
-    <p id="loading" role="status">Loading…</p>
-
-    <div id="legend" class="legend-activities" aria-label="Filter by activity"></div>
-
-    <section aria-label="Last seven days">
-      <h2>Last 7 days</h2>
-      <div id="bars" class="bars"></div>
-      <p id="bars-summary" class="summary"></p>
-    </section>
-
-    <section aria-label="Activity heatmap">
-      <h2>Last 52 weeks</h2>
-      <div id="heatmap-scroll" class="activity-scroll" tabindex="0" role="region"
-           aria-label="Tracked time per day during the last 364 local days">
-        <table id="heatmap" class="activity-grid"></table>
-      </div>
-      <p id="heatmap-summary" class="summary"></p>
-      <div class="legend" aria-hidden="true">
+      <div class="activity-legend" aria-hidden="true">
         <span>less</span>
         <span class="legend-swatch level-0"></span>
         <span class="legend-swatch level-1"></span>
@@ -59,7 +51,7 @@
         <span class="legend-swatch level-4"></span>
         <span>more</span>
       </div>
-    </section>
-  </main>
-</body>
-</html>
+    </div>
+    <p id="heatmap-summary" class="summary"></p>
+  </section>
+{% endblock content %}

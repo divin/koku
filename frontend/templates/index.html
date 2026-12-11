@@ -1,47 +1,22 @@
-<!DOCTYPE html>
-<html lang="en" data-theme="coal">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{ config.title }}</title>
-  <link rel="icon" href="{{ get_url(path='favicon.svg') }}">
-  <script>
-    // Pre-paint theme restore: apply the stored kohaku theme before the
-    // stylesheet renders so a reload never flashes the default.
-    try {
-      const stored = localStorage.getItem("kohaku-theme");
-      if (stored) document.documentElement.dataset.theme = stored;
-    } catch {}
-  </script>
+{% extends "base.html" %}
+
+{% block head_extra %}
+  {#- Page subtitle for the site header: set in head_extra because Tera v2
+      allows only extends/block/component at a child template's top level,
+      and head_extra renders before the header include. -#}
+  {% set subtitle = "time tracker" %}
   <link rel="stylesheet" href="{{ get_url(path='app.css') }}">
-  <script defer src="{{ get_url(path='js/theme-switch.js') }}"></script>
   <script defer src="{{ get_url(path='js/app.js') }}"></script>
-</head>
-<body>
-  <main>
-    <header class="page-header">
-      <h1>Koku <span class="subtitle">time tracker</span></h1>
-      <div class="header-actions">
-        <label class="theme-field">
-          <select data-set-theme aria-label="Theme">
-            <option value="paper">Paper</option>
-            <option value="dusk">Dusk</option>
-            <option value="coal">Coal</option>
-          </select>
-        </label>
-        <a class="nav-link" href="/stats/">Stats</a>
-      </div>
-    </header>
+{% endblock head_extra %}
 
-    <form id="new-activity" autocomplete="off">
-      <input id="new-activity-name" type="text" placeholder="What do you want to track?"
-             maxlength="80" required aria-label="New activity name">
-      <button type="submit">Add</button>
-    </form>
+{% block content %}
+  <form id="new-activity" autocomplete="off">
+    <input id="new-activity-name" type="text" placeholder="What do you want to track?"
+           maxlength="80" required aria-label="New activity name">
+    <button type="submit">Add</button>
+  </form>
 
-    <section id="cards" aria-label="Activity cards"></section>
+  <section id="cards" aria-label="Activity cards"></section>
 
-    <p id="error" class="error" hidden></p>
-  </main>
-</body>
-</html>
+  <div id="error" class="state state--error" hidden></div>
+{% endblock content %}

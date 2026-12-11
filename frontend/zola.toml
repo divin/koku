@@ -2,3 +2,8 @@
 base_url = "/"
 title = "Koku"
 compile_sass = true
+theme = "kohaku"
+
+[extra]
+kohaku_default_theme = "coal"
+kohaku_nav = [{ name = "Stats", path = "/stats/" }]
