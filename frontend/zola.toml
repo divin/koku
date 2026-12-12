@@ -7,7 +7,7 @@ theme = "kohaku"
 [extra]
 kohaku_default_theme = "coal"
 kohaku_kanji = "刻"
-kohaku_tagline = "time tracker"
+kohaku_tagline = "A private, self-hosted time tracker"
 kohaku_nav = [
   { name = "Dashboard", path = "/" },
   { name = "Stats", path = "/stats/" },
